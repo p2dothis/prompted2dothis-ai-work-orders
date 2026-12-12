@@ -3554,12 +3554,12 @@ function Settings({ tenant, user, userRole, qboConnected, settings, onClose, onQ
           {isAdmin && (
             <div className="settings-section">
               <div className="settings-h">Pricing Visibility</div>
-              <div className="settings-sub">Control whether technicians can see rates and totals on work orders.</div>
+              <div className="settings-sub">Choose whether rate and total columns show on technicians’ work-order screens.</div>
               <label style={{display:"flex",alignItems:"center",gap:10,padding:"10px 14px",background:"#fafaf6",borderRadius:6,cursor:"pointer"}}>
                 <input type="checkbox" checked={hideRates} onChange={toggleHideRates} disabled={savingSetting} style={{width:18,height:18,cursor:"pointer"}}/>
                 <div>
-                  <div style={{fontSize:13,fontWeight:600}}>Hide rates from technicians</div>
-                  <div style={{fontSize:11,color:"var(--muted)"}}>Techs won't see Rate, Amount, or Totals columns. Owners and admins still see all pricing.</div>
+                  <div style={{fontSize:13,fontWeight:600}}>Hide rates on technician screens</div>
+                  <div style={{fontSize:11,color:"var(--muted)"}}>Simplifies the tech’s view by hiding the Rate, Amount, and Totals columns. This is a display setting: techs can still look up item prices so they can confirm they picked the right item.</div>
                 </div>
               </label>
             </div>
