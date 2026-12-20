@@ -590,6 +590,12 @@ function Landing({ onSignup, onSignin }) {
           <button className="btn btn-primary" onClick={onSignup}>Start Free 30-Day Trial</button>
           <button className="btn btn-ghost" onClick={onSignin}>Sign In</button>
         </div>
+        <div className="landing-legal" style={{marginTop:18,fontSize:12,color:"var(--muted)"}}>
+          30-day free trial, no credit card. Paid plans renew monthly until canceled.{" "}
+          <a href="https://prompted2dothis.com/terms.html" target="_blank" rel="noopener noreferrer" style={{color:"inherit",textDecoration:"underline"}}>Terms</a>
+          {" · "}
+          <a href="https://prompted2dothis.com/privacy.html" target="_blank" rel="noopener noreferrer" style={{color:"inherit",textDecoration:"underline"}}>Privacy</a>
+        </div>
       </div>
     </div>
   );
@@ -720,6 +726,9 @@ function SignUp({ onSwitchSignin, onBack }) {
           <input className="input" type="password" value={password} onChange={e=>setPassword(e.target.value)} required minLength={8} placeholder="At least 8 characters"/></div>
         <button type="submit" className="btn btn-primary btn-full" disabled={loading}>{loading?"Creating account…":"Create Account & Start Trial"}</button>
       </form>
+      <p className="auth-sub" style={{fontSize:12,marginTop:12}}>By creating an account, you agree to our{" "}
+        <a href="https://prompted2dothis.com/terms.html" target="_blank" rel="noopener noreferrer">Terms of Service</a> and{" "}
+        <a href="https://prompted2dothis.com/privacy.html" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.</p>
       <div className="auth-foot">Have an account? <button className="btn-link" onClick={onSwitchSignin}>Sign in</button></div>
       <div className="auth-foot"><button className="btn-link" onClick={onBack}>← Back</button></div>
     </div></div>);
@@ -3544,9 +3553,16 @@ function Settings({ tenant, user, userRole, qboConnected, settings, onClose, onQ
                     </button>
                   ))}
                 </div>
-                {STRIPE_PORTAL_URL && (
+                {STRIPE_PORTAL_URL ? (
                   <a className="btn-text" href={STRIPE_PORTAL_URL} target="_blank" rel="noopener noreferrer" style={{display:"inline-block",marginTop:10}}>Manage billing →</a>
+                ) : (
+                  <div style={{fontSize:11,color:"var(--muted)",marginTop:10}}>To change or cancel your plan or update your card, email <a href="mailto:rodney@prompted2dothis.com">rodney@prompted2dothis.com</a>.</div>
                 )}
+                <div style={{fontSize:11,color:"var(--muted)",marginTop:10}}>
+                  Paid plans are billed monthly and renew automatically until canceled. See the{" "}
+                  <a href="https://prompted2dothis.com/terms.html" target="_blank" rel="noopener noreferrer">Terms of Service</a> and{" "}
+                  <a href="https://prompted2dothis.com/privacy.html" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.
+                </div>
               </div>
             )}
           </div>
