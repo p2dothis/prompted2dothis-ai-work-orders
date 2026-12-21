@@ -3375,10 +3375,66 @@ function Settings({ tenant, user, userRole, qboConnected, settings, onClose, onQ
   };
 
   const loadCustCount = async () => {
+    // Count only customers linked to the connected QuickBooks company and active,
+    // so the number matches QuickBooks' active customer list.
     const { count } = await supabase.from("customers")
       .select("id", { count: "exact", head: true })
-      .eq("tenant_id", tenant.id);
+      .eq("tenant_id", tenant.id)
+      .eq("active", true)
+      .not("qbo_id", "is", null);
     setCustCount(count || 0);
+  };
+
+  // Each account works with one QuickBooks company. Show which one, and let the owner
+  // switch deliberately (which clears the old company's synced data first).
+  const [qboCompany, setQboCompany] = useState({ realm: null, name: null });
+  const loadQboCompany = async () => {
+    const { data } = await supabase.from("tenants")
+      .select("qbo_realm_id, qbo_company_name").eq("id", tenant.id).maybeSingle();
+    setQboCompany({ realm: data?.qbo_realm_id || null, name: data?.qbo_company_name || null });
+  };
+  useEffect(() => { loadQboCompany(); }, [qboConnected]);
+
+  // Switch QuickBooks company: an in-app warning with the real numbers, and the owner
+  // must type SWITCH before anything is removed.
+  const [switchOpen, setSwitchOpen] = useState(false);
+  const [switchCounts, setSwitchCounts] = useState(null);
+  const [switchText, setSwitchText] = useState("");
+  const [switching, setSwitching] = useState(false);
+
+  const openSwitch = async () => {
+    setSwitchText(""); setSwitchCounts(null); setSwitchOpen(true);
+    const head = { count: "exact", head: true };
+    const [it, pl, cu, inv] = await Promise.all([
+      supabase.from("qbo_items").select("id", head).eq("tenant_id", tenant.id),
+      supabase.from("price_level_items").select("id", head).eq("tenant_id", tenant.id).eq("item_source", "qbo"),
+      supabase.from("customers").select("id", head).eq("tenant_id", tenant.id).not("qbo_id", "is", null),
+      supabase.from("work_orders").select("id", head).eq("tenant_id", tenant.id).not("invoice_qbo_id", "is", null),
+    ]);
+    setSwitchCounts({ items: it.count || 0, prices: pl.count || 0, customers: cu.count || 0, invoices: inv.count || 0 });
+  };
+
+  const doSwitch = async () => {
+    if (switchText.trim().toUpperCase() !== "SWITCH" || switching) return;
+    setSwitching(true);
+    try {
+      if (qboConnected) {
+        const { data, error } = await supabase.functions.invoke("qbo-disconnect", { body: { tenant_id: tenant.id } });
+        if (error || !data || !data.success) {
+          throw new Error("Could not disconnect QuickBooks: " + ((data && data.error) || (error ? await fnErrMsg(error) : "unknown")));
+        }
+      }
+      const { data, error } = await supabase.rpc("fn_switch_qbo_company", { p_tenant_id: tenant.id });
+      if (error) throw new Error("Could not switch QuickBooks company: " + error.message);
+      setSwitchOpen(false);
+      loadItemCount(); loadCustCount(); loadQboCompany();
+      alert(`Done. Removed ${data.items_removed} products and ${data.prices_removed} price-level prices, and unlinked ${data.customers_unlinked} customers.\n\nYou can now connect a different QuickBooks company.`);
+    } catch (e) {
+      alert(e.message);
+    } finally {
+      setSwitching(false);
+      onQboChange();
+    }
   };
 
   const connectQbo = async () => {
@@ -3637,6 +3693,62 @@ function Settings({ tenant, user, userRole, qboConnected, settings, onClose, onQ
                 </>
               )}
             </div>
+            {isAdmin && qboCompany.realm && (
+              <div style={{marginTop:10, padding:"10px 12px", background:"#fafaf6", borderRadius:6, fontSize:12, color:"var(--muted)", lineHeight:1.5}}>
+                Linked QuickBooks company: <b style={{color:"var(--ink, #15212e)"}}>{qboCompany.name || "name not available"}</b>.
+                {" "}This account works with one QuickBooks company.
+                {userRole === "owner"
+                  ? <> <button className="btn-text" onClick={openSwitch} style={{color:"var(--red)"}}>Switch QuickBooks company</button></>
+                  : " Only the account owner can switch it."}
+              </div>
+            )}
+            {switchOpen && (
+              <div onClick={() => !switching && setSwitchOpen(false)}
+                style={{position:"fixed", inset:0, background:"rgba(21,33,46,0.55)", zIndex:10000, display:"flex", alignItems:"center", justifyContent:"center", padding:16}}>
+                <div onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="switch-qbo-title"
+                  style={{background:"#fff", borderRadius:12, maxWidth:440, width:"100%", border:"2px solid var(--red)", boxShadow:"0 10px 40px rgba(0,0,0,0.25)", overflow:"hidden"}}>
+                  <div style={{background:"var(--red)", color:"#fff", padding:"12px 16px", fontWeight:700, fontSize:15}} id="switch-qbo-title">
+                    ⚠️ Switch QuickBooks company
+                  </div>
+                  <div style={{padding:16, fontSize:13, lineHeight:1.55, color:"#15212e"}}>
+                    <div style={{marginBottom:10}}>
+                      This disconnects <b>{qboCompany.name ? `\u201c${qboCompany.name}\u201d` : "the linked QuickBooks company"}</b> and permanently removes what was synced from it:
+                    </div>
+                    {!switchCounts ? (
+                      <div style={{color:"var(--muted)", marginBottom:10}}>Counting…</div>
+                    ) : (
+                      <ul style={{margin:"0 0 10px 18px", padding:0}}>
+                        <li><b>{switchCounts.items}</b> synced product{switchCounts.items === 1 ? "" : "s"} will be <b>deleted</b></li>
+                        <li><b>{switchCounts.prices}</b> price-level price{switchCounts.prices === 1 ? "" : "s"} set on those products will be <b>deleted</b></li>
+                        <li><b>{switchCounts.customers}</b> customer{switchCounts.customers === 1 ? "" : "s"} will be unlinked and hidden (kept, not deleted)</li>
+                      </ul>
+                    )}
+                    <div style={{marginBottom:10}}>
+                      Work orders are kept.{switchCounts && switchCounts.invoices > 0
+                        ? <> The <b>{switchCounts.invoices}</b> invoice{switchCounts.invoices === 1 ? "" : "s"} already sent to this QuickBooks company stay there and can no longer be edited from this app.</>
+                        : null}
+                    </div>
+                    <div style={{background:"#fadbd8", color:"#a8341f", padding:"8px 10px", borderRadius:6, marginBottom:12, fontWeight:600}}>
+                      This can’t be undone.
+                    </div>
+                    <label style={{display:"block", fontSize:12, marginBottom:6}}>Type <b>SWITCH</b> to confirm</label>
+                    <input value={switchText} onChange={e => setSwitchText(e.target.value)} autoFocus disabled={switching}
+                      autoCapitalize="characters" autoComplete="off" spellCheck={false}
+                      style={{width:"100%", boxSizing:"border-box", padding:"9px 10px", border:"1px solid #d8d2c4", borderRadius:6, fontSize:14, marginBottom:14}} />
+                    <div style={{display:"flex", gap:8, justifyContent:"flex-end"}}>
+                      <button className="btn-text" onClick={() => setSwitchOpen(false)} disabled={switching}>Cancel</button>
+                      <button onClick={doSwitch}
+                        disabled={switching || !switchCounts || switchText.trim().toUpperCase() !== "SWITCH"}
+                        style={{background:"var(--red)", color:"#fff", border:"none", borderRadius:6, padding:"9px 14px", fontWeight:700, fontSize:13,
+                          cursor: (switching || !switchCounts || switchText.trim().toUpperCase() !== "SWITCH") ? "not-allowed" : "pointer",
+                          opacity: (switching || !switchCounts || switchText.trim().toUpperCase() !== "SWITCH") ? 0.5 : 1}}>
+                        {switching ? "Switching\u2026" : "Delete and switch"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="settings-section">
