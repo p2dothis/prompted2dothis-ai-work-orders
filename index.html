@@ -2,6 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"/>
+<!-- Clickjacking defense: refuse to render inside a frame (frame-busting). -->
+<style id="p2dtAntiClickjack">body{display:none !important}</style>
+<script>(function(){try{if(window.self===window.top){var s=document.getElementById("p2dtAntiClickjack");if(s&&s.parentNode)s.parentNode.removeChild(s);}else{window.top.location=window.self.location;}}catch(e){}})();</script>
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
@@ -1382,6 +1385,7 @@ function CreateWO({ tenant, user, hideRates, onSaved, editing, onUpdated, fuelAu
               <button className="btn btn-primary btn-sm" onClick={applyDoc}>Use this → fill work order</button>
             </div>
           </div>
+          <div style={{marginTop:8,fontSize:11.5,color:"var(--muted)"}}>🔒 This document is read by AI only to pull out these details. It is <b>not used to train AI models</b> — and neither is your QuickBooks data.</div>
           {docReview.p.warnings.length>0 && <div className="ic-issue warn" style={{marginTop:8}}>⚠ {docReview.p.warnings.join(" · ")}</div>}
           {docReview.p.is_blanket && (
             <div style={{marginTop:8,background:"#eef4ff",border:"1px solid #cfe0f5",borderLeft:"4px solid #2563eb",borderRadius:6,padding:"8px 12px",fontSize:13}}>
