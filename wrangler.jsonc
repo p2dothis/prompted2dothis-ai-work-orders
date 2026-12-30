@@ -1,6 +1,6 @@
 {
   // Cloudflare hosting for the production app (static files only, no server code).
-  "name": "p2-work-orders",
+  "name": "prompted2dothis-ai-work-orders",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": ".",
