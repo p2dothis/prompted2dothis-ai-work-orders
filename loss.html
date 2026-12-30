@@ -2,6 +2,17 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<script>
+// The app moved to Cloudflare hosting (security headers). Send old GitHub links there,
+// keeping the page, query and #hash (so password-reset links still work).
+(function(){
+  var OLD = "/prompted2dothis-ai-work-orders";
+  if (location.hostname === "p2dothis.github.io" && location.pathname.indexOf(OLD) === 0) {
+    location.replace("https://prompted2dothis-ai-work-orders.rodney-ae9.workers.dev" +
+      (location.pathname.slice(OLD.length) || "/") + location.search + location.hash);
+  }
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Create Bait Loss Item</title>
 <style>

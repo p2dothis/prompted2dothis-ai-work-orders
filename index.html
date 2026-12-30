@@ -2,6 +2,17 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"/>
+<script>
+// The app moved to Cloudflare hosting (security headers). Send old GitHub links there,
+// keeping the page, query and #hash (so password-reset links still work).
+(function(){
+  var OLD = "/prompted2dothis-ai-work-orders";
+  if (location.hostname === "p2dothis.github.io" && location.pathname.indexOf(OLD) === 0) {
+    location.replace("https://prompted2dothis-ai-work-orders.rodney-ae9.workers.dev" +
+      (location.pathname.slice(OLD.length) || "/") + location.search + location.hash);
+  }
+})();
+</script>
 <!-- Clickjacking defence (UVC 3.2.1.4). GitHub Pages can't send X-Frame-Options, so the page
      stays hidden unless it is the top window; if it's framed, it breaks out of the frame. -->
 <style id="anti-clickjack">html{display:none !important;}</style>
@@ -658,7 +669,7 @@ const APP_URL = () => window.location.origin + window.location.pathname;
 // CAPTCHA (UVC 3.2.1.1). Cloudflare Turnstile token sent with sign-in, sign-up and
 // password-reset requests; Supabase Auth verifies it on the server, so scripted
 // password guessing is refused. Shows a small check box only when Cloudflare is unsure.
-const TURNSTILE_SITE_KEY = "0x4AAAAAAG-7Wdt1y8T1gnig";
+const TURNSTILE_SITE_KEY = "0x4AAAAAAHKNYw1HfOwb-vuv";
 let _tsLoading = null;
 function loadTurnstile() {
   if (window.turnstile) return Promise.resolve();
@@ -705,8 +716,19 @@ function getCaptchaToken() {
 
 // Password rules (UVC 3.2.1.3). The same rules are enforced by Supabase Auth on the
 // server (min length + required character types); this gives the user clear feedback.
-// 72 is the hard ceiling of the bcrypt hashing the auth server uses.
-const PW_MIN = 12, PW_MAX = 72;
+// Passwords up to 256 characters are supported (Intuit policy: at least 128). The auth
+// server's bcrypt hashing only reads 72 bytes, so a longer password is first condensed
+// with SHA-256 (preparePassword); every character still counts. Passwords of 72 bytes
+// or fewer are sent unchanged, so existing passwords keep working.
+const PW_MIN = 12, PW_MAX = 256;
+async function preparePassword(pw) {
+  const p = String(pw || "");
+  const bytes = new TextEncoder().encode(p);
+  if (bytes.length <= 72) return p;
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  let bin = ""; digest.forEach(b => { bin += String.fromCharCode(b); });
+  return "P2h!" + btoa(bin);   // 48 characters; always meets the server's character rules
+}
 const PW_COMMON = ["password","passw0rd","123456","qwerty","letmein","welcome","admin","iloveyou","monkey","dragon","abc123","workorder","workorders","prompted","quickbooks","p2work"];
 function passwordProblems(pw, email) {
   const p = String(pw || ""), low = p.toLowerCase(), out = [];
@@ -747,7 +769,7 @@ function SetNewPassword({ onDone, email }) {
     if (probs.length) { setErr("Your password needs " + probs.join(", ") + "."); return; }
     if (pw !== pw2) { setErr("Those passwords don't match."); return; }
     setBusy(true);
-    const { error } = await supabase.auth.updateUser({ password: pw });
+    const { error } = await supabase.auth.updateUser({ password: await preparePassword(pw) });
     if (error) { setBusy(false); setErr(error.message); return; }
     // UVC 3.2.2.2: a new password ends every other session for this account.
     try { await supabase.auth.signOut({ scope: "others" }); } catch (_e) {}
@@ -781,8 +803,19 @@ function SignIn({ onSwitchSignup, onBack, notice }) {
     let captchaToken;
     try { captchaToken = await getCaptchaToken(); } catch (ce) { setErr(ce.message); setLoading(false); return; }
     markActive();
-    const {error}=await supabase.auth.signInWithPassword({email,password,options:{captchaToken}});
-    if(error)setErr(error.message); setLoading(false);};
+    // Sign-in goes through auth-login, which enforces account lockout (UVC 3.2.1.1).
+    try {
+      const r = await fetch(`${SUPABASE_URL}/functions/v1/auth-login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "apikey": SUPABASE_KEY },
+        body: JSON.stringify({ email: email.trim(), password: await preparePassword(password), captchaToken }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.token_hash) { setErr(j.error || "Sign-in failed. Please try again."); setLoading(false); return; }
+      const { error } = await supabase.auth.verifyOtp({ token_hash: j.token_hash, type: "magiclink" });
+      if (error) setErr(/banned/i.test(error.message) ? "This account is temporarily locked. Try again later, or use \u201cForgot password?\u201d." : error.message);
+    } catch (_e) { setErr("Couldn't reach the server. Check your connection and try again."); }
+    setLoading(false);};
   const sendReset=async e=>{ e.preventDefault(); setErr("");
     if (!email.trim()) { setErr("Enter your email address first."); return; }
     setLoading(true);
@@ -845,7 +878,7 @@ function SignUp({ onSwitchSignin, onBack }) {
     setLoading(true);
     let captchaToken;
     try { captchaToken = await getCaptchaToken(); } catch (ce) { setErr(ce.message); setLoading(false); return; }
-    const {error}=await supabase.auth.signUp({email,password,options:{emailRedirectTo:APP_URL()+"?view=signin",captchaToken}});
+    const {error}=await supabase.auth.signUp({email,password: await preparePassword(password),options:{emailRedirectTo:APP_URL()+"?view=signin",captchaToken}});
     if(error)setErr(error.message); else setSuccess(true); setLoading(false);};
   if(success) return (
     <div className="auth-wrap"><div className="auth-card">
